@@ -161,7 +161,7 @@ Parallax/
 │   ├── results.json     # latest run
 │   └── baseline_results.json
 ├── web/                 # React + TypeScript + Tailwind UI (Vite)
-├── data/                # CSVs to load (gitignored)
+├── data/                # demo ride-hailing CSVs (synthetic users, vehicles, rides, payments, ratings)
 ├── app.py               # FastAPI: /api/chat (SSE), /api/threads/{id}, /api/evals, serves web/dist
 └── main.py              # terminal chat, with approval prompts
 ```
@@ -200,7 +200,7 @@ GEMINI_API_KEY=...
 
 ### 3. Load data
 
-Put CSV files in `data/` (one table per file; the demo uses `users`, `vehicles`, `rides`, `payments`, `ratings`), then:
+`data/` ships with synthetic demo CSVs (`users`, `vehicles`, `rides`, `payments`, `ratings`). Add your own (one table per file), then:
 
 ```bash
 uv run python utils/feed_db.py
