@@ -1,9 +1,15 @@
+import atexit
 import os
 from contextlib import closing
 
 import psycopg2
 from psycopg2 import sql
 from dotenv import load_dotenv
+from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from psycopg.conninfo import make_conninfo
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
 load_dotenv()
 
@@ -75,3 +81,22 @@ def get_schema() -> str:
         limit=1000,
     )
     return "\n".join([r[0] for r in rows + keys] + ["Column values:"] + get_categories())
+
+
+def get_checkpointer() -> PostgresSaver:
+    """LangGraph memory: every step of every conversation (thread) is saved in Postgres, so a chat
+    survives restarts and a paused run (waiting for approval) can be resumed. Its tables live in their
+    own schema, so the SQL analyst never sees them in get_schema()."""
+    with closing(connect()) as conn, conn, conn.cursor() as cur:
+        cur.execute("CREATE SCHEMA IF NOT EXISTS langgraph")
+    conninfo = make_conninfo(
+        host=DB_CONFIG["host"], port=DB_CONFIG["port"], dbname=DB_CONFIG["database"],
+        user=DB_CONFIG["user"], password=DB_CONFIG["password"], options="-c search_path=langgraph",
+    )
+    pool = ConnectionPool(conninfo, kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row})
+    atexit.register(pool.close)  # else its worker threads error at interpreter shutdown
+    # our Pydantic state types: allowed to be rebuilt from a checkpoint (unknown classes are refused)
+    serde = JsonPlusSerializer(allowed_msgpack_modules=[("model.schema", "Route")])
+    saver = PostgresSaver(pool, serde=serde)
+    saver.setup()
+    return saver
